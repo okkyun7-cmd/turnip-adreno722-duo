@@ -456,8 +456,8 @@ cpu = 'armv8'
 endian = 'little'
 EOF
 
-	# CPU flags, plus the PGO flags compile_mesa sets for a variant that trains
-	# a profile (ANDROID_PGO_CFLAGS / ANDROID_PGO_LDFLAGS).
+	# CPU flags, plus the PGO flags compile_mesa sets for a PGO training or
+	# -fprofile-use build (ANDROID_PGO_CFLAGS / ANDROID_PGO_LDFLAGS).
 	local flags="" lflags="" f
 	for f in $ANDROID_CPU_FLAGS $ANDROID_PGO_CFLAGS; do flags="$flags'$f', "; done
 	for f in $ANDROID_PGO_LDFLAGS; do lflags="$lflags'$f', "; done
@@ -506,6 +506,7 @@ compile_mesa(){
 	ANDROID_PGO_CFLAGS=""
 	ANDROID_PGO_LDFLAGS=""
 	local pgo_c="$PATCH_DIR/variants/$variant/pgo-generate.c"
+	local pgo_profdata="$PATCH_DIR/pgo/turnip.profdata"
 	if [ "$variant" != "base" ] && [ -f "$pgo_c" ]; then
 		local pgo_o="$workdir/pgo-writer-$variant.o"
 		"$ndk/aarch64-linux-android${cver}-clang" -O2 -fPIC -Wall -c "$pgo_c" -o "$pgo_o" \
@@ -513,6 +514,30 @@ compile_mesa(){
 		ANDROID_PGO_CFLAGS="-fprofile-generate -mllvm -static-func-full-module-prefix=false"
 		ANDROID_PGO_LDFLAGS="-fprofile-generate $pgo_o -llog -Xlinker -znodelete"
 		info "PGO training build: -fprofile-generate, writer $pgo_c"
+	# The trained profile is used only by variants whose folder holds a PGO_USE
+	# file (variants/pgo for now), or by every build with ANDROID_PGO=1, so the
+	# release builds stay as they are until the PGO build has been compared.
+	elif [ -f "$pgo_profdata" ] && { [ "${ANDROID_PGO:-0}" = "1" ] ||
+	     { [ "$variant" != "base" ] && [ -f "$PATCH_DIR/variants/$variant/PGO_USE" ]; }; }; then
+		local pgo_abs
+		pgo_abs="$(cd "$(dirname "$pgo_profdata")" && pwd)/$(basename "$pgo_profdata")"
+		local pgo_probe_c="$workdir/pgo-probe.c"
+		local pgo_probe_o="$workdir/pgo-probe.o"
+		local pgo_probe_err="$workdir/pgo-probe.err"
+		printf 'int pgo_probe(int x) { return x + 1; }\n' > "$pgo_probe_c"
+		if "$ndk/aarch64-linux-android${cver}-clang" -O2 -c \
+			-fprofile-use="$pgo_abs" \
+			-mllvm -static-func-full-module-prefix=false \
+			-Wno-profile-instr-out-of-date \
+			-Wno-profile-instr-unprofiled \
+			-Wno-profile-instr-missing \
+			"$pgo_probe_c" -o "$pgo_probe_o" 2>"$pgo_probe_err"; then
+			ANDROID_PGO_CFLAGS="-fprofile-use=$pgo_abs -mllvm -static-func-full-module-prefix=false -Wno-profile-instr-out-of-date -Wno-profile-instr-unprofiled -Wno-profile-instr-missing"
+			info "PGO build: -fprofile-use=$pgo_abs"
+		else
+			warn "PGO profile $pgo_abs could not be read by compiler; building without PGO: $(tr '\n' ' ' < "$pgo_probe_err")"
+		fi
+		rm -f "$pgo_probe_c" "$pgo_probe_o" "$pgo_probe_err"
 	fi
 
 	setup_android_toolchain
