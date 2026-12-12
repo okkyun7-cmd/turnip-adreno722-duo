@@ -79,6 +79,7 @@ Built on upstream Mesa 27.0.0-devel pinned to commit 74920caaa0be, using Android
 * PGO (v7.45): the standard build, `-auto` and `-mixed` are compiled with clang `-fprofile-use=patches/pgo/turnip.profdata`, a profile trained on the Duo in Eden Duo (Skyrim, Yo-kai Watch 4, Dark Souls, Batman: Arkham City) and Peanuts Duo (BotW). Same patches and same GPU behaviour; the driver's CPU code is laid out for the paths games use (Skyrim: about 10% fewer driver CPU cycles). `-nopgo` is `-auto` without it.
 * 88 (v7.46): Mesa MR !47052 (Georg Lehmann, 2026-12-09, mesa-stable): wrong nir_opt_algebraic patterns removed or fixed (INT_MIN idiv, ifind_msb, 64-bit shifts, signed pow, NaN in fadd distribution and some comparisons) and the constant folding of fpow, ldexp and non-32-bit bitfield_insert.
 * 89 (v7.46): vertex shaders skip the ir3 preamble (idea from faux123 v1.3.1, for apps with many small draws); the other stages keep it. GTA V (FivePocket) on the Duo against v7.45-auto: 1 frame over 60 ms against 6 of 252, 4.8% less power.
+* 90 (v7.47): render passes more than twice as tall as wide render in sysmem. Dragon Age: Origins (Xenia's EDRAM-shaped 1120x2352 targets) flickered its fog, lamp glow and additive light in GMEM on every Turnip build, upstream Turnip without Duo patches too; on the Duo the -auto build with this rule no longer flickers, at the same FPS (29.1 against 28.7) and GPU temperature. Screen-shaped passes (other games and emulators) are not affected. `setprop debug.mesa.tu.duo.tall.sysmem 0` turns it off.
 
 ---
 
